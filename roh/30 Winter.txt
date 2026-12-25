@@ -36,14 +36,18 @@ Dm  C  Bbmaj7  C
 Dm  C  Bb  C  6x
 
 [Bridge]
-Dm      C Bbmaj7 C
-Winter,
-Dm      Gm F C Gm Bbm F C F Bb C Am Dm
-Winter,
+Dm  C Bb C
+Ah
+Dm  C Bbmaj7 C
+Ah
+
+[Instrumental]
+Gm  Dm  C  Gm  Dm  C
+Dm  Bb  C  Gm  Am  Dm
 
 [Verse 4]
-   Dm
-Oh Winter, dir schwindet die Macht.
+Dm
+Winter, oh Winter, dir schwindet die Macht.
 Ein Fräulein aus Blüten ist im Grün erwacht.
                      Bb     C        Am       Dm
 Am Rad wird sie bald goldne Strahlen spinnen.

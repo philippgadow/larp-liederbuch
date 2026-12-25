@@ -1,7 +1,7 @@
 Von: Kaspar
 
 [Intro]
-Bm  Bm
+Bm  2x
 
 [Verse 1]
 Bm
@@ -38,7 +38,7 @@ und schaut, dass ihr aus dieser Nacht
 das Allerbeste macht und tanzt!
 
 [Instrumental]
-G  A  Bm  2x
+| G  Am | Bm | G  Am |
 
 [Verse 2]
 Bm
@@ -74,7 +74,7 @@ G                     D
 Tanzt – als wär's die allerletzte Nacht
     F#
 und schaut, dass ihr aus dieser Nacht
-das Allerbeste macht und ...
+das Allerbeste macht und tanzt!
 
 [Bridge]
 G     Am
@@ -100,13 +100,16 @@ wir sind die Könige der Nacht!
 (Pause) Und wir wollen, dass ihr ...
 
 [Chorus]
-Tanzt – als ob die Welt grad untergeht!
+G                     D
+Tanzt – auch wenn die Welt grad untergeht!
+F#             Bm
 Tanzt – morgen ist es vielleicht schon zu spät!
 G                     D
-Tanzt – als wär's die allerletzte Nacht
+Tanzt – und sei's die allerletzte Nacht
     F#
 und schaut, dass ihr aus dieser Nacht
-das Allerbeste macht und ...
+                         Bm
+das Allerbeste macht und
 
 [Chorus]
 G                     D
@@ -117,15 +120,5 @@ G                     D
 Tanzt – und sei's die allerletzte Nacht
     F#
 und schaut, dass ihr aus dieser Nacht
-    Bm
-das Allerbeste macht und ...
-G                     D
-Tanzt – auch wenn die Welt grad untergeht!
-F#             Bm
-Tanzt – morgen ist es vielleicht schon zu spät!
-G                     D
-Tanzt – und sei's die allerletzte Nacht
-    F#
-und schaut, dass ihr aus dieser Nacht
                          Bm
-das Allerbeste macht und tanzt!
+das Allerbeste macht und

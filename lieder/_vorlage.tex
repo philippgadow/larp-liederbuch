@@ -1,0 +1,43 @@
+% KOPIERVORLAGE: Datei kopieren, umbenennen, in liederbuch.tex mit \input einbinden.
+% Alle Angaben in [...] sind freiwillig. Nicht benötigte Zeilen einfach löschen.
+\begin{lied}[
+  herkunft = {Landsknechtslied, 16. Jahrhundert},
+  text    = {Name},            % wird zu "Worte: Name"
+  musik   = {Name},            % wird zu "Weise: Name"
+  capo    = 2,
+  tonart  = Am,
+  takt    = 4/4,
+  tempo   = {ruhig},
+  schlag  = D.DU.UDU,          % D = ab, U = auf, - = Pause, . = Lücke
+% transponieren = 2,           % Halbtöne, auch negativ: -3
+% eingabe = international,     % wenn die Akkorde unten B/Bb statt H/B benutzen
+% vorzeichen = b,              % beim Transponieren b statt # (auto, kreuz, b)
+% griffe  = auto,              % Griffbilder direkt unter diesem Lied, oder Auswahl: {Am, G, C}
+% doppelseite = true,          % beginnt links, damit man nicht blättern muss
+% neueseite = false,           % direkt unter dem vorigen Lied weiter
+]{Titel des Liedes}
+
+\akkordfolge[Intro]{Am G | F E7}
+
+\begin{strophe}
+  [Am]Jede Zeile hier ist [G]eine Zeile im Buch
+  Akkorde stehen [F]direkt vor der [E7]Silbe
+\end{strophe}
+
+\begin{refrain}
+  [C]Hier steht der Re[G]frain
+\end{refrain}
+
+\begin{strophe}
+  Zweite Strophe, gern auch ohne Akkorde
+\end{strophe}
+
+\wdhrefrain[2]
+
+\begin{teil}{Bridge}
+  [Dm]Ein Teil mit eigenem [Am]Namen
+\end{teil}
+
+\anmerkung{Hinweis zum Vortrag, zur Herkunft oder zum Spiel.}
+
+\end{lied}

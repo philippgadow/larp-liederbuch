@@ -1,0 +1,23 @@
+\documentclass[fontsize=11pt,a4paper,twoside,open=any]{scrbook}
+% inner = Bundrand für Lochung und Holzdeckel
+\usepackage[a4paper,inner=25mm,outer=15mm,top=25mm,bottom=15mm,headsep=6mm,headheight=18pt]{geometry}
+
+\usepackage[
+  akkorde=true,         % false = reines Textheft zum Mitsingen
+  notation=deutsch,     % deutsch (H/B) oder international (B/Bb)
+  instrumente={gitarre,bouzouki},   % welche Griffbilder gezeigt werden
+  griffe=anhang,        % anhang = gesammelt hinten, auto = unter jedem Lied, aus = keine
+]{larplied}
+
+\begin{document}
+
+\liederverzeichnis
+
+\input{lieder/alle}      % Liste der Lieder, wird von umwandeln.py geschrieben
+
+% Diese Griffe stehen in jedem Fall in der Tabelle (deutsche Namen)
+\griffemerken{C,C/H,Cm,D,D7,Dm,Eb,E,Em,F,Fm,F#m,G,Gm,Ab,A,Am,B,Bm,H,Hm}
+\grifftabelle
+\liederalphabetisch
+
+\end{document}

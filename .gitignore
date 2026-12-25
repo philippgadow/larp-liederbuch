@@ -1,0 +1,29 @@
+# LaTeX-"Hilfs"dateien
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.toc
+*.out
+*.idx
+*.ilg
+*.ind
+*.synctex.gz
+*.synctex(busy)
+
+# Ergebnis des Builds (mit `make` jederzeit neu erzeugbar)
+liederbuch.pdf
+deckseite.pdf
+deckseite.svg
+.deckseite-svg/
+liederbuch.zip
+
+# Python
+__pycache__/
+*.pyc
+
+# VSCode being VSCode
+.vscode/
+
+# macOS wanting to say stuff too
+.DS_Store

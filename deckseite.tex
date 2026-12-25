@@ -1,0 +1,69 @@
+% deckseite.tex (Vorlage für den Lasergravierer auf Holzdeckel)
+% Kompilieren: 
+% Option 1: pdflatex deckseite.tex 
+% Option 2: make deckseite (erstellt zusätzlich deckseite.svg)
+\RequirePackage{fix-cm}
+\documentclass{article}
+
+% ---------- hier anpassen -------------------------------------------
+\newcommand\plattenbreite{210mm}   % A4 hochkant; für quer die beiden Maße tauschen
+\newcommand\plattenhoehe{297mm}
+\newcommand\rand{30mm}             % Abstand der Schrift zum Rand; größer = kleinerer Titel
+\newcommand\versatzx{0mm}          % Titel nach rechts (+) oder links (-) schieben,
+                                   % z. B. weg von Lochung oder Scharnier
+\newcommand\versatzy{0mm}          % Titel nach oben (+) oder unten (-) schieben
+\newcommand\zeilenabstand{1.15}    % Abstand der drei Zeilen
+% Schrift: \swabfamily = Schwabacher, \frakfamily = Fraktur,
+%          \gothfamily = Textura (gotisch), \fellfamily = IM Fell
+\newcommand\titelschrift{\fellfamily}
+\newcommand\titel{Lieder\\von\\Anderen}
+% Umriss: true zeichnet die Plattenkante als rote Linie, um den Titel im
+% Laserprogramm an der Platte auszurichten
+\newif\ifumriss \umrissfalse
+% ---------------------------------------------------------------------
+
+\usepackage[paperwidth=\plattenbreite,paperheight=\plattenhoehe,margin=\rand]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{yfonts}                % Fraktur, Schwabacher, Textura (Type 1)
+\usepackage{imfellEnglish}
+\newcommand\fellfamily{\normalfont}
+\DeclareFontFamily{LY}{yswab}{}\DeclareFontShape{LY}{yswab}{m}{n}{<->yswab}{}
+\DeclareFontFamily{LY}{yfrak}{}\DeclareFontShape{LY}{yfrak}{m}{n}{<->yfrak}{}
+\DeclareFontFamily{LY}{ygoth}{}\DeclareFontShape{LY}{ygoth}{m}{n}{<->ygoth}{}
+\usepackage{xcolor,eso-pic}
+\pagestyle{empty}
+\setlength\parindent{0pt}
+
+% Titel in Schriftgröße #1 setzen
+\newcommand\titelblock[1]{%
+  \fontsize{#1}{\dimexpr 1.2\dimexpr#1\relax\relax}\titelschrift\selectfont
+  \renewcommand\arraystretch{\zeilenabstand}%
+  \begin{tabular}{@{}c@{}}\titel\end{tabular}}
+\newsavebox\titelbox
+\newdimen\titelgroesse
+
+\begin{document}
+% Schriftgröße so wählen, dass der Titel die Breite füllt
+\sbox\titelbox{\titelblock{10pt}}%
+\titelgroesse=\dimexpr 10pt*\numexpr\textwidth\relax/\numexpr\wd\titelbox\relax\relax
+\sbox\titelbox{\titelblock{\titelgroesse}}%
+% und notfalls verkleinern, bis auch die Höhe passt
+\ifdim\dimexpr\ht\titelbox+\dp\titelbox\relax>\textheight
+  \titelgroesse=\dimexpr\titelgroesse*\numexpr\textheight\relax
+      /\numexpr\ht\titelbox+\dp\titelbox\relax\relax
+  \sbox\titelbox{\titelblock{\titelgroesse}}%
+\fi
+\typeout{Deckseite: Schriftgroesse \the\titelgroesse}%
+\ifumriss
+  \AddToShipoutPictureBG*{\AtPageLowerLeft{\color{red}\setlength\fboxsep{0pt}%
+    \setlength\fboxrule{.1mm}%
+    \framebox{\rule{0pt}{\dimexpr\paperheight-.2mm\relax}\hspace{\dimexpr\paperwidth-.2mm\relax}}}}%
+\fi
+\vspace*{\fill}
+\centering
+\hspace*{\versatzx}\hspace*{\versatzx}
+\raisebox{\dimexpr\versatzy+.5\depth-.5\height\relax}[0pt][0pt]{\usebox\titelbox}%
+\par
+\vspace*{\fill}
+\end{document}

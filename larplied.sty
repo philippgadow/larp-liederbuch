@@ -1,0 +1,644 @@
+%% larplied.sty: Stildatei für ein LARP-Liederbuch mit Akkorden
+\NeedsTeXFormat{LaTeX2e}[2020-10-01]
+\ProvidesPackage{larplied}[2026/12/18 LARP-Liederbuch]
+
+\RequirePackage{xparse,l3keys2e}
+
+% ====================================================================
+%  1. OPTIONEN
+% ====================================================================
+\ExplSyntaxOn
+% Kompatibilität mit älteren LaTeX-Versionen (z. B. TeX Live 2023):
+% e-Varianten erzeugen, falls der Kern sie noch nicht kennt.
+\cs_generate_variant:Nn \tl_set:Nn { Ne }
+\cs_generate_variant:Nn \tl_put_right:Nn { Ne }
+\cs_generate_variant:Nn \str_set:Nn { Ne }
+\cs_generate_variant:Nn \str_put_right:Nn { Ne }
+\cs_generate_variant:Nn \str_replace_all:Nnn { Nee }
+\cs_generate_variant:Nn \clist_const:Nn { Ne }
+\cs_generate_variant:Nn \keys_set:nn { ne }
+\prg_generate_conditional_variant:Nnn \tl_if_empty:n { e } { T , F , TF }
+\bool_new:N \l__ll_akkorde_bool
+\bool_new:N \l__ll_neueseite_bool
+\bool_new:N \l__ll_doppelseite_bool
+\str_new:N \l__ll_ein_str
+\str_new:N \l__ll_aus_str
+\str_new:N \l__ll_vz_str
+\tl_new:N  \l__ll_griffe_tl
+\int_new:N \l__ll_trans_int
+\keys_define:nn { larplied }
+  {
+    akkorde     .bool_set:N = \l__ll_akkorde_bool,
+    akkorde     .initial:n = true,
+    % --- die folgenden gehen global UND pro Lied ---
+    eingabe     .choices:nn = { deutsch, international }
+                  { \str_set:NV \l__ll_ein_str \l_keys_choice_tl },
+    ausgabe     .choices:nn = { deutsch, international }
+                  { \str_set:NV \l__ll_aus_str \l_keys_choice_tl },
+    notation    .meta:n = { eingabe = #1, ausgabe = #1 },
+    notation    .initial:n = deutsch,
+    vorzeichen  .choices:nn = { auto, kreuz, b }
+                  { \str_set:NV \l__ll_vz_str \l_keys_choice_tl },
+    vorzeichen  .initial:n = auto,
+    griffe      .tl_set:N = \l__ll_griffe_tl,
+    griffe      .initial:n = anhang,
+    instrumente .clist_set:N = \l__ll_instr_clist,
+    instrumente .initial:n = { gitarre, bouzouki },
+    neueseite   .bool_set:N = \l__ll_neueseite_bool,
+    neueseite   .initial:n = true,
+    spalten     .int_set:N = \l__ll_spalten_int,
+    spalten     .initial:n = 2,
+  }
+\cs_generate_variant:Nn \str_set:Nn { NV }
+\ProcessKeysOptions { larplied }
+\ExplSyntaxOff
+
+% ====================================================================
+%  2. SCHRIFTEN, FARBEN, PAKETE   <-- hier das Aussehen anpassen
+% ====================================================================
+\RequirePackage{fix-cm}
+\RequirePackage[T1]{fontenc}
+\RequirePackage[utf8]{inputenc}
+\RequirePackage[ngerman]{babel}
+\RequirePackage[lining]{ebgaramond}      % für Akkorde (Fell hat keinen fetten Schnitt)
+\let\ll@garamond\rmdefault
+\RequirePackage{imfellEnglish}           % für Text und Titel
+\RequirePackage{microtype}
+\RequirePackage{xcolor,graphicx,tikz}
+\RequirePackage{multicol}                % Lieder zweispaltig (Option spalten)
+\setlength\columnsep{8mm}
+
+\newcommand\titelschrift{\normalfont\fontsize{23}{26}\selectfont}
+\newcommand\akkordschrift{\fontfamily{\ll@garamond}\fontseries{b}\fontshape{n}\small}
+\newcommand\textschrift{\normalfont\normalsize}
+\newcommand\markenschrift{\normalfont\itshape}      % Refr., Intro, Bridge
+\newlength\markenbreite \setlength\markenbreite{2.5em}   % Spalte für 1., 2., Refr.
+
+% Kopfzeile: Seitenzahl groß und außen, damit man beim Blättern schnell findet
+\RequirePackage{scrlayer-scrpage}
+\clearpairofpagestyles
+\setkomafont{pagehead}{\normalfont\small\itshape}
+\setkomafont{pagenumber}{\normalfont\upshape\Large}
+\ohead*{\pagemark}
+\ihead*{\leftmark}
+\pagestyle{scrheadings}
+\AtBeginDocument{\raggedbottom}
+
+% ====================================================================
+%  3. AKKORDE: lesen, transponieren, setzen
+% ====================================================================
+\ExplSyntaxOn
+\regex_const:Nn \c__ll_akkord_regex
+  { \A (\(?) ([A-H]) ([\x23b]?) (.*?) (?: / ([A-H]) ([\x23b]?) )? (\)?) \Z }
+\cs_generate_variant:Nn \clist_const:Nn { Ne }
+\clist_const:Ne \c__ll_kreuz_clist { C,C\c_hash_str,D,D\c_hash_str,E,F,F\c_hash_str,G,G\c_hash_str,A,A\c_hash_str,H }
+\clist_const:Nn \c__ll_b_clist     { C,Db,D,Eb,E,F,Gb,G,Ab,A,B,H }
+\clist_const:Ne \c__ll_auto_clist  { C,C\c_hash_str,D,Eb,E,F,F\c_hash_str,G,G\c_hash_str,A,B,H }
+\seq_new:N \l__ll_teile_seq
+\str_new:N \l__ll_roh_str
+\str_new:N \l__ll_ton_str
+\str_new:N \l__ll_schl_str
+\str_new:N \l__ll_tmp_str
+\str_new:N \l__ll_suffix_str
+\tl_new:N  \l__ll_satz_tl
+\int_new:N \l__ll_ton_int
+\bool_new:N \l__ll_ok_bool
+\seq_new:N \g__ll_benutzt_seq
+\prop_new:N \g__ll_satz_prop
+\cs_generate_variant:Nn \regex_extract_once:NnNTF { NVNTF }
+\cs_generate_variant:Nn \prop_gput:Nnn { NVV }
+
+% #1 Buchstabe, #2 Vorzeichen -> \l__ll_ton_int (0=C ... 11=H), transponiert
+\cs_new_protected:Npn \__ll_ton:nn #1#2
+  {
+    \int_set:Nn \l__ll_ton_int
+      {
+        \str_case:nn {#1}
+          { {C}{0} {D}{2} {E}{4} {F}{5} {G}{7} {A}{9} {H}{11}
+            {B}{ \str_if_eq:VnTF \l__ll_ein_str { deutsch }
+                   { \str_if_eq:nnTF {#2} { b } { 11 } { 10 } } { 11 } } }
+        \str_case:nn {#2} { {b}{-1} }
+        \str_if_eq:eeT {#2} { \c_hash_str } { +1 }
+        + \l__ll_trans_int + 120
+      }
+    \int_set:Nn \l__ll_ton_int { \int_mod:nn { \l__ll_ton_int } { 12 } }
+    % passende Schreibweise wählen
+    \str_set:NV \l__ll_tmp_str \l__ll_vz_str
+    \bool_lazy_and:nnT { \int_compare_p:nNn { \l__ll_trans_int } = { 0 } }
+        { \str_if_eq_p:Vn \l__ll_vz_str { auto } }
+      {
+        \str_if_eq:nnT {#2} { b } { \str_set:Nn \l__ll_tmp_str { b } }
+        \str_if_eq:eeT {#2} { \c_hash_str } { \str_set:Nn \l__ll_tmp_str { kreuz } }
+      }
+    \str_set:Ne \l__ll_ton_str
+      { \clist_item:cn { c__ll_ \l__ll_tmp_str _clist } { \l__ll_ton_int + 1 } }
+    \str_if_eq:VnT \l__ll_aus_str { international }
+      {
+        \str_case:VnF \l__ll_ton_str
+          { {B}{ \str_set:Nn \l__ll_ton_str { Bb } }
+            {H}{ \str_set:Nn \l__ll_ton_str { B } } } { }
+      }
+  }
+\cs_generate_variant:Nn \__ll_ton:nn { ee }
+% Ton mit schönen Vorzeichen ausgeben
+\cs_new_protected:Npn \__ll_ton_satz:
+  {
+    \tl_put_right:Ne \l__ll_satz_tl { \str_head:N \l__ll_ton_str }
+    \str_if_eq:eeT { \str_tail:N \l__ll_ton_str } { b }
+      { \tl_put_right:Nn \l__ll_satz_tl { \ll@flat } }
+    \str_if_eq:eeT { \str_tail:N \l__ll_ton_str } { \c_hash_str }
+      { \tl_put_right:Nn \l__ll_satz_tl { \ll@sharp } }
+  }
+\cs_new_protected:Npn \__ll_akkord:n #1
+  {
+    \str_set:Nn \l__ll_roh_str {#1}
+    \str_replace_all:Nee \l__ll_roh_str { \c_hash_str \c_hash_str } { \c_hash_str }
+    \str_replace_all:Nnn \l__ll_roh_str { ~ } { }
+    \tl_clear:N \l__ll_satz_tl
+    \regex_extract_once:NVNTF \c__ll_akkord_regex \l__ll_roh_str \l__ll_teile_seq
+      {
+        \bool_set_true:N \l__ll_ok_bool
+        \__ll_ton:ee { \seq_item:Nn \l__ll_teile_seq {3} } { \seq_item:Nn \l__ll_teile_seq {4} }
+        \str_set:Ne \l__ll_suffix_str { \seq_item:Nn \l__ll_teile_seq {5} }
+        \tl_set:Ne \l__ll_satz_tl { \seq_item:Nn \l__ll_teile_seq {2} }
+        \__ll_ton_satz:
+        \tl_put_right:NV \l__ll_satz_tl \l__ll_suffix_str
+        \str_set:Ne \l__ll_schl_str { \int_use:N \l__ll_ton_int . \l__ll_suffix_str }
+        \tl_if_empty:eF { \seq_item:Nn \l__ll_teile_seq {6} }
+          {
+            \__ll_ton:ee { \seq_item:Nn \l__ll_teile_seq {6} } { \seq_item:Nn \l__ll_teile_seq {7} }
+            \tl_put_right:Nn \l__ll_satz_tl { / }
+            \__ll_ton_satz:
+            \str_put_right:Ne \l__ll_schl_str { / \int_use:N \l__ll_ton_int }
+          }
+        \tl_put_right:Ne \l__ll_satz_tl { \seq_item:Nn \l__ll_teile_seq {8} }
+      }
+      {
+        \bool_set_false:N \l__ll_ok_bool
+        \tl_set:NV \l__ll_satz_tl \l__ll_roh_str
+      }
+  }
+\cs_generate_variant:Nn \str_replace_all:Nnn { Nee }
+\cs_generate_variant:Nn \tl_if_empty:nF { eF }
+\seq_new:N \g__ll_alle_seq
+\prop_new:N \g__ll_alle_prop
+\cs_new_protected:Npn \__ll_merken:
+  {
+    \bool_if:NT \l__ll_ok_bool
+      {
+        \seq_if_in:NVF \g__ll_benutzt_seq \l__ll_schl_str
+          {
+            \seq_gput_right:NV \g__ll_benutzt_seq \l__ll_schl_str
+            \tl_remove_all:Nn \l__ll_satz_tl { ( }
+            \tl_remove_all:Nn \l__ll_satz_tl { ) }
+            \prop_gput:NVV \g__ll_satz_prop \l__ll_schl_str \l__ll_satz_tl
+            \seq_if_in:NVF \g__ll_alle_seq \l__ll_schl_str
+              {
+                \seq_gput_right:NV \g__ll_alle_seq \l__ll_schl_str
+                \prop_gput:NVV \g__ll_alle_prop \l__ll_schl_str \l__ll_satz_tl
+              }
+          }
+      }
+  }
+\cs_new_protected:Npn \__ll_akkordbox:n #1
+  {
+    \__ll_akkord:n {#1}
+    \hbox_set:Nn \l__ll_akk_box { \akkordschrift \l__ll_satz_tl }
+    \__ll_merken:
+  }
+
+% ====================================================================
+%  4. TEXTZEILEN: eine Quellzeile = eine Liedzeile, [Am] = Akkord
+% ====================================================================
+\box_new:N \l__ll_akk_box
+\box_new:N \l__ll_seg_box
+\bool_new:N \l__ll_seg_bool
+\bool_new:N \g__ll_erste_bool
+\dim_new:N \l__ll_rest_dim
+\bool_new:N \g__ll_mitte_bool   % Akkord steht mitten im Wort: Lücke mit Trennstrich füllen
+\tl_new:N \l__ll_marke_tl
+
+\cs_new_protected:Npn \__ll_seg_zu:
+  {
+    \bool_if:NT \l__ll_seg_bool
+      {
+        \egroup
+        \bool_set_false:N \l__ll_seg_bool
+        \dim_set:Nn \l__ll_rest_dim
+          { \box_wd:N \l__ll_akk_box + .35em - \box_wd:N \l__ll_seg_box }
+        \box_set_ht:Nn \l__ll_akk_box { .68\baselineskip }
+        \hbox_overlap_right:n { \box_move_up:nn { .8\baselineskip } { \box_use:N \l__ll_akk_box } }
+        \nobreak
+        \hbox_unpack_drop:N \l__ll_seg_box
+        \dim_compare:nNnT \l__ll_rest_dim > \c_zero_dim
+          {
+            \bool_lazy_and:nnTF { \g__ll_mitte_bool } { \dim_compare_p:nNn \l__ll_rest_dim > { .5em } }
+              { \hbox_to_wd:nn { \l__ll_rest_dim } { \hss - \hss } }
+              { \kern \l__ll_rest_dim }
+          }
+        \bool_gset_false:N \g__ll_mitte_bool
+      }
+  }
+\cs_new_protected:Npn \__ll_klammer:w #1 ]
+  {
+    \bool_if:NTF \l__ll_akkorde_bool
+      {
+        % mitten im Wort? Davor ein Buchstabe (kein Leerzeichen, kein getippter
+        % Trennstrich) und danach kein Leerzeichen.
+        \bool_gset_false:N \g__ll_mitte_bool
+        \bool_if:NT \l__ll_seg_bool
+          {
+            \int_case:nn { \lastnodetype }
+              { { 0 } { \bool_gset_true:N \g__ll_mitte_bool } { 7 } { \bool_gset_true:N \g__ll_mitte_bool } }
+          }
+        \peek_meaning:NTF \c_space_token
+          { \bool_gset_false:N \g__ll_mitte_bool \__ll_klammer_weiter:n {#1} }
+          { \__ll_klammer_weiter:n {#1} }
+      }
+      {
+        \mode_if_vertical:TF { \ignorespaces }
+          { \dim_compare:nNnT \lastskip > \c_zero_dim { \ignorespaces } }
+      }
+  }
+\cs_new_protected:Npn \__ll_klammer_weiter:n #1
+  {
+    \__ll_seg_zu:
+    \mode_leave_vertical:
+    \__ll_akkordbox:n {#1}
+    \bool_set_true:N \l__ll_seg_bool
+    \setbox \l__ll_seg_box \hbox \bgroup
+  }
+\cs_new_protected:Npn \__ll_zeilenende: { \bool_gset_false:N \g__ll_mitte_bool \__ll_seg_zu: \par }
+
+\cs_new_protected:Npn \__ll_zeilen_an:n #1   % #1 = Marke vor der ersten Zeile
+  {
+    \dim_zero:N \parindent
+    \skip_zero:N \parskip
+    \skip_set:Nn \rightskip { 0pt plus 1fil }
+    \dim_set:Nn \lineskiplimit { 0pt }
+    \skip_set:Nn \lineskip { 1.5pt }
+    \int_set:Nn \interlinepenalty { 10000 }
+    \int_set:Nn \clubpenalty { 10000 }
+    \int_set:Nn \widowpenalty { 10000 }
+    \tl_set:Nn \l__ll_marke_tl {#1}
+    \bool_gset_true:N \g__ll_erste_bool
+    \everypar
+      {
+        \hangindent 1.5em \hangafter 1 \scan_stop:
+        \bool_if:NT \g__ll_erste_bool
+          { \bool_gset_false:N \g__ll_erste_bool \l__ll_marke_tl }
+        \strut \nobreak
+      }
+    \char_set_active_eq:nN { `\[ } \__ll_klammer:w
+    \char_set_active_eq:nN { 13 } \__ll_zeilenende:
+    \char_set_catcode_active:n { `\[ }
+    \char_set_catcode_active:n { 13 }
+    \char_set_catcode_other:n { `\# }
+  }
+\cs_new_protected:Npn \__ll_zeilen_aus: { \__ll_seg_zu: \par }
+
+\int_new:N \g__ll_strophe_int
+\cs_new_protected:Npn \__ll_marke:n #1 { \llap { \hbox_to_wd:nn { \leftskip } { #1 \hfil } } }
+\NewDocumentEnvironment{strophe}{}
+  {
+    \par \addvspace { 1.7ex plus .6ex minus .8ex }
+    \int_gincr:N \g__ll_strophe_int
+    \dim_set:Nn \leftskip { \markenbreite }
+    \__ll_zeilen_an:n
+      { \__ll_marke:n { \int_use:N \g__ll_strophe_int . } }
+  }
+  { \__ll_zeilen_aus: }
+\NewDocumentEnvironment{strophe*}{}
+  {
+    \par \addvspace { 1.7ex plus .6ex minus .8ex }
+    \dim_set:Nn \leftskip { \markenbreite }
+    \__ll_zeilen_an:n { }
+  }
+  { \__ll_zeilen_aus: }
+% Refrain: etwas eingerückt, Marke in der Zahlenspalte
+\NewDocumentEnvironment{refrain}{}
+  {
+    \par \addvspace { 1.7ex plus .6ex minus .8ex }
+    \dim_set:Nn \leftskip { \markenbreite + 1em }
+    \__ll_zeilen_an:n { \__ll_marke:n { \markenschrift Refr. } }
+  }
+  { \__ll_zeilen_aus: }
+% zweiter Absatz eines Refrains, ohne Marke
+\NewDocumentEnvironment{refrain*}{}
+  {
+    \par \addvspace { 1.2ex plus .4ex minus .6ex }
+    \dim_set:Nn \leftskip { \markenbreite + 1em }
+    \__ll_zeilen_an:n { }
+  }
+  { \__ll_zeilen_aus: }
+% Benannter Teil (Bridge, Schluss ...): Name steht darüber
+\NewDocumentEnvironment{teil}{m}
+  {
+    \par \addvspace { 1.7ex plus .6ex minus .8ex }
+    \dim_set:Nn \leftskip { \markenbreite + 1em }
+    \noindent { \markenschrift #1 } \par \nobreak
+    \__ll_zeilen_an:n { }
+  }
+  { \__ll_zeilen_aus: }
+% Verweis auf Refrain oder Teil, ohne den Text zu wiederholen
+\NewDocumentCommand \wdhteil { O{} m }
+  {
+    \par \addvspace { 1.7ex plus .6ex minus .8ex }
+    \group_begin:
+      \dim_set:Nn \leftskip { \markenbreite + 1em }
+      \noindent { \markenschrift #2 } \tl_if_empty:nF {#1} { \enspace \wdh{#1} } \par
+    \group_end:
+  }
+\NewDocumentCommand \wdhrefrain { O{} } { \wdhteil[#1]{Refrain} }
+
+% Akkordfolge ohne Text:  \akkordfolge[Intro]{Am G | F E7}
+% "2x" in der Folge setzt das Wiederholungszeichen (2×):  \akkordfolge{Am G F 2x}
+% mit Stern: weitere Zeile derselben Folge, ohne Abstand und Namen
+\NewDocumentCommand \akkordfolge { s O{Zwischenspiel} m }
+  {
+    \bool_if:NT \l__ll_akkorde_bool
+      {
+        \par \IfBooleanF {#1} { \addvspace { 1.7ex plus .6ex minus .8ex } }
+        \group_begin:
+        \dim_set:Nn \leftskip { \markenbreite }
+        \noindent \IfBooleanF {#1} { \tl_if_empty:nF {#2} { { \markenschrift #2 } \quad } }
+        \seq_set_split:Nnn \l_tmpa_seq { ~ } {#3}
+        \seq_map_inline:Nn \l_tmpa_seq
+          {
+            \tl_if_blank:nF {##1}
+              {
+                \regex_match:nnTF { \A \d+ x \Z } {##1}
+                  {
+                    \tl_set:Nn \l_tmpa_tl {##1}
+                    \regex_replace_once:nnN { x } { } \l_tmpa_tl
+                    \unskip \nobreak \hskip .5em \scan_stop: \exp_args:NV \wdh \l_tmpa_tl \hskip .8em \scan_stop:
+                  }
+                  { \__ll_akkordbox:n {##1} \box_use_drop:N \l__ll_akk_box \hskip .8em \scan_stop: }
+              }
+          }
+        \par
+        \group_end:
+      }
+  }
+% Einzelner Akkord im Fließtext
+\NewDocumentCommand \akk { m } { \__ll_akkordbox:n {#1} \mode_leave_vertical: \box_use_drop:N \l__ll_akk_box }
+
+% ====================================================================
+%  5. GRIFFBILDER
+% ====================================================================
+\prop_new:N \g__ll_griff_gitarre_prop
+\prop_new:N \g__ll_griff_bouzouki_prop
+\tl_new:N \l__ll_instr_tl
+\tl_set:Nn \l__ll_instr_tl { gitarre }
+\tl_const:Nn \c__ll_name_gitarre_tl  { Gitarre }
+\tl_const:Nn \c__ll_name_bouzouki_tl { Irish~Bouzouki~(GDAD) }
+\cs_new_protected:Npn \__ll_griff_def:nnnn #1#2#3#4
+  {
+    \group_begin:
+      \int_zero:N \l__ll_trans_int
+      \__ll_akkord:n {#3}
+      \prop_gput:cVn { g__ll_griff_#1_prop } \l__ll_schl_str { {#2} {#4} }
+    \group_end:
+  }
+\cs_generate_variant:Nn \prop_gput:Nnn { cVn }
+% \definiereGriff[1. Bund]{Name}{EADGHe}   x = stumm, 0 = leer
+\NewDocumentCommand \definiereGriff { O{1} m m } { \__ll_griff_def:nnnn {gitarre} {#1}{#2}{#3} }
+% \definiereBouzouki[1. Bund]{Name}{GDAD}
+\NewDocumentCommand \definiereBouzouki { O{1} m m } { \__ll_griff_def:nnnn {bouzouki} {#1}{#2}{#3} }
+% \griffemerken{Am,G,C}: in die Grifftabelle aufnehmen, auch wenn sie in keinem Lied stehen
+\NewDocumentCommand \griffemerken { m }
+  { \clist_map_inline:nn {#1} { \__ll_akkord:n {##1} \__ll_merken: } }
+\cs_generate_variant:Nn \prop_gput:Nnn { NVn }
+\int_new:N \l__ll_saite_int
+\tl_new:N \l__ll_griff_tl
+\cs_new_protected:Npn \__ll_griff_satz:nn #1#2  % Bund, Griff
+  {
+    \begin{tikzpicture}[x=2mm,y=2.8mm,baseline=(current~bounding~box.north)]
+      \ll@griffnetz{#1}{\int_eval:n{\tl_count:n{#2}-1}}
+      \int_zero:N \l__ll_saite_int
+      \tl_map_inline:nn {#2}
+        { \exp_args:NV \ll@griffpunkt \l__ll_saite_int {##1} \int_incr:N \l__ll_saite_int }
+      \node[anchor=base,inner~sep=0pt] at ({(\tl_count:n{#2}-1)/2},1.35) { \akkordschrift \l__ll_satz_tl };
+    \end{tikzpicture}
+  }
+\cs_generate_variant:Nn \prop_get:NnNTF { cnNTF }
+\cs_new_protected:Npn \__ll_griff_zeigen:n #1
+  {
+    \prop_get:cnNTF { g__ll_griff_ \l__ll_instr_tl _prop } {#1} \l__ll_griff_tl
+      {
+        \prop_get:NnN \g__ll_satz_prop {#1} \l__ll_satz_tl
+        \mbox { \exp_last_unbraced:NV \__ll_griff_satz:nn \l__ll_griff_tl }
+        \hskip 4mm \scan_stop:
+      }
+      {
+        \prop_get:NnN \g__ll_satz_prop {#1} \l__ll_satz_tl
+        \group_begin:
+          \cs_set_eq:NN \ll@sharp \c_hash_str \cs_set:Npn \ll@flat { b }
+          \PackageWarning{larplied}{Kein~Griffbild~fuer~\l__ll_satz_tl \c_space_tl (\l__ll_instr_tl).~
+            Ergaenzen~in~larpgriffe.tex~mit~\string\definiereGriff \c_space_tl oder~\string\definiereBouzouki}
+        \group_end:
+      }
+  }
+\cs_new_protected:Npn \__ll_griffe_ausgeben:
+  {
+    \str_if_eq:VnF \l__ll_griffe_tl { auto }
+      {
+        \seq_gclear:N \g__ll_benutzt_seq
+        \bool_lazy_or:nnF
+          { \str_if_eq_p:Vn \l__ll_griffe_tl { aus } } { \str_if_eq_p:Vn \l__ll_griffe_tl { anhang } }
+          { \clist_map_inline:Nn \l__ll_griffe_tl { \__ll_akkord:n {##1} \__ll_merken: } }
+      }
+    \bool_lazy_and:nnT { \l__ll_akkorde_bool } { ! \seq_if_empty_p:N \g__ll_benutzt_seq }
+      {
+        \par \addvspace { 2.6ex plus 1ex minus 1.2ex }
+        \group_begin:
+          \dim_zero:N \parindent \skip_zero:N \parskip
+          \int_set:Nn \interlinepenalty { 10000 }
+          \centering \lineskip 2mm \scan_stop:
+          \clist_map_inline:Nn \l__ll_instr_clist
+            {
+              \tl_set:Nn \l__ll_instr_tl {##1}
+              \mode_leave_vertical:
+              \seq_map_function:NN \g__ll_benutzt_seq \__ll_griff_zeigen:n
+              \unskip \par \vskip 2mm
+            }
+        \group_end:
+      }
+  }
+\ExplSyntaxOff
+\ExplSyntaxOn
+% Alle im Buch benutzten Griffe, nach Grundton sortiert
+\cs_new:Npn \__ll_grundton:w #1 . #2 \q_stop { #1 * 100 + \str_count:n {#2} }
+\NewDocumentCommand \grifftabelle { O{Griffe} }
+  { \seq_if_empty:NF \g__ll_alle_seq {
+    \ll@verzeichniskopf{#1}
+    \prop_gset_eq:NN \g__ll_satz_prop \g__ll_alle_prop
+    \seq_gsort:Nn \g__ll_alle_seq
+      {
+        \int_compare:nNnTF { \__ll_grundton:w ##1 \q_stop } > { \__ll_grundton:w ##2 \q_stop }
+          { \sort_return_swapped: } { \sort_return_same: }
+      }
+    \group_begin:
+      \raggedright \dim_zero:N \parindent \lineskip 4mm \scan_stop:
+      \clist_map_inline:Nn \l__ll_instr_clist
+        {
+          \tl_set:Nn \l__ll_instr_tl {##1}
+          { \markenschrift \large \tl_use:c { c__ll_name_ ##1 _tl } \par } \nobreak \vskip 1.5mm
+          \noindent \seq_map_function:NN \g__ll_alle_seq \__ll_griff_zeigen:n \par
+          \clearpage
+        }
+    \group_end:
+    \clearpage
+  } }
+\ExplSyntaxOff
+\newcommand\ll@sharp{\raisebox{.35ex}{\scriptsize$\boldsymbol\sharp$}}
+\newcommand\ll@flat{\raisebox{.2ex}{\footnotesize$\boldsymbol\flat$}}
+\RequirePackage{amsbsy}
+\newcommand\ll@griffnetz[2]{% #1 = erster Bund, #2 = Saiten - 1
+  \draw[line width=.35pt] (0,0) grid[xstep=1,ystep=1] (#2,-4);
+  \ifnum#1=1 \draw[line width=1.3pt] (-.1,0)--(#2+.1,0);
+  \else \node[anchor=east,inner sep=1.2pt,font=\scriptsize] at (-.25,-.5) {#1};\fi
+  \useasboundingbox (-.9,2.2) rectangle (#2+.4,-4.1);}
+\newcommand\ll@griffpunkt[2]{%
+  \if x#2\relax \draw[line width=.4pt] (#1,.45) +(-.6mm,-.6mm)--+(.6mm,.6mm) +(-.6mm,.6mm)--+(.6mm,-.6mm);%
+  \else\ifnum#2=0 \draw[line width=.4pt] (#1,.45) circle (.55mm);%
+  \else \fill (#1,{.5-#2}) circle (.85mm);\fi\fi}
+% Griffbibliotheken. Namen in DEUTSCHER Schreibweise (H = engl. B, B = engl. Bb)
+\input{larpgriffe.tex}
+\input{larpgriffe-bouzouki.tex}
+
+% ====================================================================
+%  6. LIEDKOPF, KAPITEL, VERZEICHNISSE
+% ====================================================================
+\newcommand\wdh[1]{{\normalfont(#1$\times$)}}
+\newcommand\ruf[1]{{\itshape#1}}
+\newcommand\anmerkung[1]{\par\addvspace{1.2ex}{\leftskip\markenbreite\noindent\small\itshape #1\par}}
+\RequirePackage[hidelinks,unicode]{hyperref}
+
+\ExplSyntaxOn
+\tl_new:N \l__ll_info_tl
+\tl_new:N \l__ll_urheber_tl
+\keys_define:nn { larplied / kopf }
+  {
+    herkunft .tl_set:N = \l__ll_herkunft_tl,
+    text    .tl_set:N = \l__ll_text_tl,
+    musik   .tl_set:N = \l__ll_musik_tl,
+    capo    .tl_set:N = \l__ll_capo_tl,
+    tonart  .tl_set:N = \l__ll_tonart_tl,
+    takt    .tl_set:N = \l__ll_takt_tl,
+    tempo   .tl_set:N = \l__ll_tempo_tl,
+    schlag  .tl_set:N = \l__ll_schlag_tl,
+    motto   .tl_set:N = \l__ll_motto_tl,
+    transponieren .int_set:N = \l__ll_trans_int,
+    doppelseite   .bool_set:N = \l__ll_doppelseite_bool,
+    unknown .code:n = { \keys_set:ne { larplied }
+       { \l_keys_key_str \tl_if_blank:nF {#1} { = { \exp_not:n {#1} } } } },
+  }
+\cs_generate_variant:Nn \keys_set:nn { ne }
+\cs_new_protected:Npn \__ll_info:nn #1#2
+  {
+    \tl_if_empty:NF #1
+      {
+        \tl_if_empty:NF \l__ll_info_tl { \tl_put_right:Nn \l__ll_info_tl { ,\ } }
+        \tl_put_right:Nn \l__ll_info_tl {#2}
+      }
+  }
+% D = Abschlag, U = Aufschlag, - = Pause, Leerzeichen = Lücke
+\cs_new_protected:Npn \__ll_schlag:
+  {
+    \tl_map_inline:Nn \l__ll_schlag_tl
+      { \str_case:nnF {##1} { {D}{$\downarrow$} {U}{$\uparrow$} {-}{\,--\,} {.}{\enspace} } {##1} }
+  }
+\NewDocumentEnvironment{lied}{ O{} m }
+  {
+    \keys_set:nn { larplied / kopf } {#1}
+    \bool_if:NT \l__ll_neueseite_bool { \clearpage }
+    \bool_if:NT \l__ll_doppelseite_bool
+      { \clearpage \int_if_odd:nT { \value{page} } { \ll@leerseite } }
+    \int_gzero:N \g__ll_strophe_int
+    \seq_gclear:N \g__ll_benutzt_seq
+    \prop_gclear:N \g__ll_satz_prop
+    \par \addvspace { 5ex }
+    \phantomsection
+    \addcontentsline{toc}{section}{#2}
+    \__ll_index:n {#2}
+    \group_begin:
+      \dim_zero:N \parindent \raggedright
+      { \titelschrift #2 \par }
+      \tl_if_empty:NF \l__ll_motto_tl { \nobreak { \itshape \l__ll_motto_tl \par } }
+      \tl_clear:N \l__ll_info_tl
+      \__ll_info:nn \l__ll_herkunft_tl { \l__ll_herkunft_tl }
+      \__ll_info:nn \l__ll_text_tl  { Worte:~\l__ll_text_tl }
+      \__ll_info:nn \l__ll_musik_tl { Weise:~\l__ll_musik_tl }
+      \tl_if_empty:NF \l__ll_info_tl { \nobreak \vskip .5ex { \small \itshape \l__ll_info_tl \par } }
+      \tl_clear:N \l__ll_info_tl
+      \bool_if:NT \l__ll_akkorde_bool
+        {
+          \__ll_info:nn \l__ll_capo_tl   { Capo~\l__ll_capo_tl }
+          \__ll_info:nn \l__ll_tonart_tl { \exp_args:NV \__ll_akkord:n \l__ll_tonart_tl \l__ll_satz_tl }
+          \__ll_info:nn \l__ll_takt_tl   { \l__ll_takt_tl -Takt }
+          \__ll_info:nn \l__ll_tempo_tl  { \l__ll_tempo_tl }
+          \__ll_info:nn \l__ll_schlag_tl { \__ll_schlag: }
+        }
+      \tl_if_empty:NF \l__ll_info_tl { \nobreak { \small \l__ll_info_tl \par } }
+      \nobreak \vskip 1.5ex
+    \group_end:
+    \@nobreaktrue \nobreak
+    \textschrift
+    \@nobreakfalse
+    \int_compare:nNnT \l__ll_spalten_int > 1
+      { \begin{multicols}{ \int_use:N \l__ll_spalten_int } }
+  }
+  {
+    \par
+    \int_compare:nNnT \l__ll_spalten_int > 1 { \end{multicols} }
+    \__ll_griffe_ausgeben:
+  }
+
+% --- Alphabetisches Verzeichnis (ohne makeindex) -----------------------
+\seq_new:N \g__ll_index_seq
+\tl_new:N \l__ll_sort_tl
+\int_new:N \g__ll_lied_int
+\cs_new_protected:Npn \__ll_index:n #1
+  {
+    \int_gincr:N \g__ll_lied_int
+    \tl_set:Ne \l__ll_sort_tl { \text_lowercase:n {#1} }
+    \clist_map_inline:nn { {ä}{ae}, {ö}{oe}, {ü}{ue}, {ß}{ss} }
+      { \tl_replace_all:Nnn \l__ll_sort_tl ##1 }
+    \label { ll@lied \int_use:N \g__ll_lied_int }
+    \protected@write \@auxout { }
+      { \string\ll@eintrag { \tl_to_str:N \l__ll_sort_tl } { \exp_not:n {#1} }
+        { ll@lied \int_use:N \g__ll_lied_int } }
+  }
+\cs_new_protected:Npn \ll@eintrag #1#2#3 { \seq_gput_right:Nn \g__ll_index_seq { {#1}{#2}{#3} } }
+\cs_new:Npn \__ll_erstes:nnn #1#2#3 { \tl_to_str:n {#1} }
+\cs_new_protected:Npn \__ll_zeile:nnn #1#2#3
+  { \noindent \hyperref[#3]{#2} \nobreak \hfill \pageref{#3} \par }
+\NewDocumentCommand \liederalphabetisch { O{Lieder~von~A~bis~Z} }
+  {
+    \ll@verzeichniskopf{#1}
+    \seq_set_eq:NN \l_tmpa_seq \g__ll_index_seq
+    \seq_sort:Nn \l_tmpa_seq
+      {
+        \int_compare:nNnTF
+          { \pdf@strcmp { \__ll_erstes:nnn ##1 } { \__ll_erstes:nnn ##2 } } > { 0 }
+          { \sort_return_swapped: } { \sort_return_same: }
+      }
+    \seq_map_inline:Nn \l_tmpa_seq { \__ll_zeile:nnn ##1 }
+    \clearpage
+  }
+\ExplSyntaxOff
+\RequirePackage{pdftexcmds}
+
+\newcommand\ll@leerseite{\null\clearpage}
+\newcommand\ll@verzeichniskopf[1]{\clearpage\phantomsection\markboth{}{}%
+  \pdfbookmark[0]{#1}{ll@#1}{\noindent\titelschrift#1\par}\vskip2.5ex}
+% \kapitel{Name}: steht in der Kopfzeile und im Inhalt, braucht keine eigene Seite
+\newcommand\kapitel[1]{\clearpage\markboth{#1}{#1}\phantomsection
+  \addcontentsline{toc}{chapter}{#1}}
+\newcommand\liederverzeichnis[1][Inhalt]{\ll@verzeichniskopf{#1}\@starttoc{toc}\clearpage}
+\newcommand\ll@keine[1]{}
+\RedeclareSectionCommand[tocindent=0pt,tocbeforeskip=2ex,tocentryformat=\normalfont\itshape,
+  tocpagenumberformat=\ll@keine]{chapter}
+\RedeclareSectionCommand[tocindent=0pt,tocnumwidth=0pt,toclinefill=\hfill]{section}
+\endinput

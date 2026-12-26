@@ -98,7 +98,7 @@ def einlesen(text, melden):
             akk = None
 
     for z in text.split("\n"):
-        z = z.rstrip()
+        z = re.sub(r"(?<![A-Za-z])([A-H][#b]?)M(7|9|11|13) {0,2}(?=\s|$)", r"\1maj\2", z).rstrip()   # BbM7 = Bbmaj7, Spalten bleiben
         if not start:
             for k, v in re.findall(r"(Capo|Von|Worte|Weise|Herkunft|Tonart|Doppelseite)\s*:\s*([^\n]*)", z, re.I):
                 info[k.lower()] = v.strip()
@@ -155,7 +155,8 @@ def ausgeben(titel, info, teile):
             opt.append(f"{ziel} = {{{tex(info[k])}}}")
     if info.get("doppelseite", "").lower() in ("ja", "true", "1"):
         opt.append("doppelseite = true")
-    if grund & {"Fm", "Cm", "Gm", "Bbm", "Ebm"} and any("#" in g for g in grund):
+    if grund & {"Fm", "Cm", "Gm", "Bbm", "Ebm"} and any("#" in g for g in grund) \
+            and not any(g[1:2] == "b" for g in grund):   # stehen schon b im Rohtext, gilt dessen Schreibweise
         opt.append("vorzeichen = b")          # As, B, Es statt Gis, Ais, Dis
     o = ["\\begin{lied}[", *("  " + x + "," for x in opt), f"]{{{tex(titel)}}}", ""]
     refrains, letzter_text = [], None

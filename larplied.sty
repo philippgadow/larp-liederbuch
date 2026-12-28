@@ -637,6 +637,15 @@
 \newcommand\kapitel[1]{\clearpage\markboth{#1}{#1}\phantomsection
   \addcontentsline{toc}{chapter}{#1}}
 \newcommand\liederverzeichnis[1][Inhalt]{\ll@verzeichniskopf{#1}\@starttoc{toc}\clearpage}
+% --- Instrumentalstücke: je Stück Titel, Tonart und eine Notenzeile --------
+% Die Liste instrumentals/alle.tex und die Notenzeilen schreibt instrumentals.py.
+\newcommand\instrumentalteil[1][Instrumentalstücke]{\ll@verzeichniskopf{#1}%
+  \InputIfFileExists{instrumentals/alle}{}{}\clearpage}
+\newcounter{ll@stueck}
+\newcommand\instrumentalgruppe[1]{\par\addvspace{4.5ex}\noindent{\Large\itshape #1}\par\nobreak\vskip-.6ex}
+\newcommand\instrumental[3]{\par\addvspace{2.6ex}\noindent\stepcounter{ll@stueck}%
+  \begin{minipage}{\linewidth}\makebox[2em][l]{\arabic{ll@stueck}}{\large #1}\quad{\itshape #2}\par\vskip1ex
+  \includegraphics{#3}\end{minipage}\par}
 \newcommand\ll@keine[1]{}
 \RedeclareSectionCommand[tocindent=0pt,tocbeforeskip=2ex,tocentryformat=\normalfont\itshape,
   tocpagenumberformat=\ll@keine]{chapter}

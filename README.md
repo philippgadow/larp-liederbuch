@@ -4,7 +4,7 @@ Liederbuch mit Akkorden für Gitarre und Irish Bouzouki (GDAD), gesetzt mit LaTe
 
 ## Buch erzeugen (build / compile)
 
-`make` wandelt die Texte aus `roh/` um und baut `liederbuch.pdf`. Nötig sind Python 3 und eine volle TeX-Distribution mit latexmk. Ohne make geht es mit `python3 umwandeln.py` und danach zweimal `pdflatex liederbuch.tex`. Für Overleaf packt `make zip` alles in ein Archiv zum Hochladen (Compiler pdfLaTeX).
+`make` wandelt die Texte aus `roh/` um, setzt die Notenzeilen aus `instrumentals/` und baut `liederbuch.pdf`. Nötig sind Python 3, eine volle TeX-Distribution mit latexmk und für die Notenzeilen LilyPond (`brew install lilypond`). Ohne make geht es mit `python3 umwandeln.py` und danach zweimal `pdflatex liederbuch.tex`. Für Overleaf packt `make zip` alles in ein Archiv zum Hochladen (Compiler pdfLaTeX).
 
 Das Buch kann dann aus der erzugten PDF Datei gedruckt werden mit den folgenden Einstellungen: A4, beidseitig, bei 100 % Vergrößerung.
 
@@ -48,6 +48,21 @@ Akkorde stehen im Rohtext englisch (`Bm`, `Bb`) und erscheinen im Buch deutsch (
 Die fertigen Lieder liegen in `lieder/`, alle Optionen zeigt `lieder/_vorlage.tex`. Eine Zeile in der Datei ist eine Zeile im Buch. Der Akkord steht in eckigen Klammern vor der Silbe (`Be[G]ginn`). Am Ende einer Textzeile darf kein `%` stehen.
 
 Es gibt die Umgebungen `strophe`, `strophe*` (ohne Nummer), `refrain` und `teil{Name}`, dazu `\akkordfolge[Intro]{Am G | F 2x}`, `\wdhrefrain` und `\wdhteil{Bridge}`. Im Liedkopf lassen sich unter anderem `capo = 3`, `transponieren = -3`, `spalten = 1` und `doppelseite = true` setzen.
+
+## Instrumentalstücke
+
+Hinter dem alphabetischen Verzeichnis steht ein Abschnitt mit den Anfängen der Instrumentalstücke: Titel, Tonart und eine Notenzeile. Jedes Stück ist eine ABC-Datei in `instrumentals/`, zum Beispiel `instrumentals/1 Bal Folk/05 Tam Lin.abc`. Der Dateiname ist der Titel, die Zahl bestimmt die Reihenfolge. Unterordner wie `instrumentals/1 Bal Folk/` werden zu Gruppen mit Überschrift; die Stücke werden im Buch durchnummeriert.
+
+```
+M: 4/4
+L: 1/8
+K: Dmin
+|:A,2DA, FA,DA,|B,2DB, FB,DB,|C2EC GCEC|FEDC A,DDC|
+```
+
+Gesetzt wird genau das, was in der Datei steht, also am besten Auftakt und vier Takte. ABC-Fassungen vieler Stücke gibt es auf thesession.org; von dort braucht man Takt (`M:`), Tonart (`K:`) und die ersten Takte. Die Tonart im Buch wird aus `K:` gebildet (`Ddor` wird zu „D dorisch“), eine Zeile `% Tonart: …` überschreibt sie. Statt ABC geht auch eine LilyPond-Datei mit der Endung `.ly`, die `stil.ily` einbindet.
+
+`make noten` setzt geänderte Stücke mit LilyPond neu und schreibt die Liste `instrumentals/alle.tex`. Die fertigen Zeilen liegen als PDF in `instrumentals/noten/`; solange sie da sind, baut das Buch auch ohne LilyPond. Größe und Breite der Notenzeilen stehen in `instrumentals/stil.ily`.
 
 ## Einstellungen
 

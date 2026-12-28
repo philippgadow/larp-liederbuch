@@ -2,6 +2,7 @@
 #   make            Lieder aus roh/ umwandeln und liederbuch.pdf bauen
 #   make lieder     nur roh/*.txt -> lieder/*.tex (vorhandene bleiben erhalten)
 #   make neu        alle Lied-Dateien neu erzeugen (überschreibt Korrekturen!)
+#   make noten      Anfänge der Instrumentalstücke aus instrumentals/ setzen (braucht LilyPond)
 #   make pdf        nur kompilieren, ohne umzuwandeln
 #   make deckseite  deckseite.pdf und deckseite.svg für den Lasergravierer bauen
 #   make watch      bei jeder Änderung automatisch neu kompilieren
@@ -15,15 +16,18 @@ LATEXMK ?= latexmk
 SVGBAU  := .deckseite-svg
 LATEXFLAGS := -pdf -interaction=nonstopmode -halt-on-error -file-line-error
 
-.PHONY: all lieder neu pdf deckseite watch zip clean distclean
+.PHONY: all lieder neu noten pdf deckseite watch zip clean distclean
 
-all: lieder pdf deckseite
+all: lieder noten pdf deckseite
 
 lieder:
 	$(PYTHON) umwandeln.py
 
 neu:
 	$(PYTHON) umwandeln.py --neu
+
+noten:
+	$(PYTHON) instrumentals.py
 
 pdf:
 	$(LATEXMK) $(LATEXFLAGS) $(HAUPT).tex
@@ -42,7 +46,8 @@ watch: lieder
 
 zip: lieder
 	rm -f $(HAUPT).zip
-	zip -r $(HAUPT).zip $(HAUPT).tex deckseite.tex larplied.sty larpgriffe.tex larpgriffe-bouzouki.tex lieder
+	zip -r $(HAUPT).zip $(HAUPT).tex deckseite.tex larplied.sty larpgriffe.tex larpgriffe-bouzouki.tex lieder \
+		instrumentals/alle.tex instrumentals/noten/*.pdf
 
 clean:
 	$(LATEXMK) -c $(HAUPT).tex deckseite.tex
